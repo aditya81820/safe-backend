@@ -1,0 +1,50 @@
+services:
+  fastapi:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    container_name: safe_app
+    ports:
+      - "8080:8000"  # FastAPI exposed on port 8080
+    depends_on:
+      - postgres
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL=${LOCAL}
+      - DEBUG=true
+      - AWS_REGION=${AWS_REGION}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - JWT_ALGORITHM=${JWT_ALGORITHM}
+      - API_KEY=${API_KEY}
+      - MONITOR_BACKEND_URL=${MONITOR_BACKEND_URL}
+      - S3_BUCKET_NAME=${S3_BUCKET_NAME}
+      - MAIL_USERNAME=${MAIL_USERNAME}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+      - MAIL_FROM=${MAIL_FROM}
+      - MAIL_FROM_NAME=${MAIL_FROM_NAME}
+    volumes:
+      - .:/app
+    command:  sh -c "alembic upgrade head && poetry run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000"
+
+  postgres:
+    image: postgres:15
+    container_name: safe_db
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: fastapi_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
+
+
+
+
+
+

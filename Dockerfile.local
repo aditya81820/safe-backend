@@ -1,0 +1,32 @@
+# Use official Python 3.13
+FROM python:3.13
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies (if needed for spaCy)
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Poetry (without virtualenv)
+RUN pip install poetry
+RUN poetry config virtualenvs.create false
+
+# Copy dependency files first (for caching)
+COPY pyproject.toml poetry.lock ./
+
+# Install Python dependencies (cached unless pyproject.toml changes)
+RUN poetry install --no-root
+
+# Pre-download spaCy model (only during build)
+RUN python -m spacy download en_core_web_lg-3.8.0 --direct 
+
+# Copy the rest of the app (for local testing)
+COPY . .
+
+# Expose FastAPI port
+EXPOSE 8000
+
+# Default command (can override in docker-compose)
+CMD ["poetry", "run", "uvicorn", "src.main:app", "--reload", "--host", "0.0.0.0", "--port", "8000"]

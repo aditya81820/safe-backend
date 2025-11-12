@@ -1,0 +1,23 @@
+FROM public.ecr.aws/lambda/python:3.13-arm64
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+# Copy dependency files
+COPY pyproject.toml poetry.lock ./
+
+# Install Poetry and dependencies
+RUN pip install --upgrade pip \
+    && pip install poetry \
+    && poetry config virtualenvs.create false \
+    && poetry install --only main --no-interaction --no-ansi
+
+# Install additional packages
+RUN pip install --no-cache-dir mangum psycopg2-binary
+
+# Copy application code
+COPY src/ ${LAMBDA_TASK_ROOT}/src/
+COPY lab_chat_worker.py ${LAMBDA_TASK_ROOT}/
+COPY alembic.ini ${LAMBDA_TASK_ROOT}/
+
+# Set the Lambda handler for chat worker
+CMD [ "lab_chat_worker.handler" ]

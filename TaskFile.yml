@@ -1,0 +1,89 @@
+version: '3'
+
+env:
+  AWS_REGION: "us-east-1"
+  REPOSITORY_NAME: "safe-bytemask-backend-ecr"
+  CHAT_WORKER_REPO: "safe-bytemask-chat-worker-ecr"
+  IMAGE_TAG: "latest"
+
+tasks:
+  default:
+    cmds:
+      - task deploy
+  deploy:
+    desc: Deploy the application
+    cmds:
+      - task: build:docker
+      - task: build:chat-worker
+      - task: login:ecr
+      - task: push:ecr
+      - task: push:chat-worker
+      - task: infra
+
+  build:docker:
+    desc: Build backend Docker image
+    vars:
+      ACCOUNT_ID:
+        sh: aws sts get-caller-identity --query Account --output text
+      ECR_URI: "{{.ACCOUNT_ID}}.dkr.ecr.{{.AWS_REGION}}.amazonaws.com"
+    cmds:
+      - docker buildx build --platform linux/arm64 --load -t "{{.ECR_URI}}/{{.REPOSITORY_NAME}}:{{.IMAGE_TAG}}" -f Dockerfile .
+
+  build:chat-worker:
+    desc: Build chat worker Docker image
+    vars:
+      ACCOUNT_ID:
+        sh: aws sts get-caller-identity --query Account --output text
+      ECR_URI: "{{.ACCOUNT_ID}}.dkr.ecr.{{.AWS_REGION}}.amazonaws.com"
+    cmds:
+      - docker buildx build --platform linux/arm64 --load -t "{{.ECR_URI}}/{{.CHAT_WORKER_REPO}}:{{.IMAGE_TAG}}" -f Dockerfile.chat-worker .
+
+  login:ecr:
+    desc: Login to AWS ECR
+    vars:
+      ACCOUNT_ID:
+        sh: aws sts get-caller-identity --query Account --output text
+      ECR_URI: "{{.ACCOUNT_ID}}.dkr.ecr.{{.AWS_REGION}}.amazonaws.com"
+    cmds:
+      - aws ecr get-login-password --region {{.AWS_REGION}} | docker login --username AWS --password-stdin {{.ECR_URI}}
+
+  push:ecr:
+    desc: Push Docker image to ECR
+    vars:
+      ACCOUNT_ID:
+        sh: aws sts get-caller-identity --query Account --output text
+      ECR_URI: "{{.ACCOUNT_ID}}.dkr.ecr.{{.AWS_REGION}}.amazonaws.com"
+    cmds:
+      - |
+        if ! aws ecr describe-repositories --repository-names {{.REPOSITORY_NAME}} 2> /dev/null; then
+          aws ecr create-repository --repository-name {{.REPOSITORY_NAME}};
+        fi
+      - docker push "{{.ECR_URI}}/{{.REPOSITORY_NAME}}:{{.IMAGE_TAG}}"
+
+  push:chat-worker:
+    desc: Push chat worker Docker image to ECR
+    vars:
+      ACCOUNT_ID:
+        sh: aws sts get-caller-identity --query Account --output text
+      ECR_URI: "{{.ACCOUNT_ID}}.dkr.ecr.{{.AWS_REGION}}.amazonaws.com"
+    cmds:
+      - |
+        if ! aws ecr describe-repositories --repository-names {{.CHAT_WORKER_REPO}} 2> /dev/null; then
+          aws ecr create-repository --repository-name {{.CHAT_WORKER_REPO}};
+        fi
+      - docker push "{{.ECR_URI}}/{{.CHAT_WORKER_REPO}}:{{.IMAGE_TAG}}"
+
+  deploy:chat-worker:
+    desc: Deploy the chat worker Lambda
+    cmds:
+      - task: build:chat-worker
+      - task: login:ecr
+      - task: push:chat-worker
+      # Optionally, add infra step if you want to update Terraform for the worker
+
+  infra:
+    desc: Apply Terraform changes
+    dir: Terraform
+    cmds:
+      - terraform init --upgrade
+      - terraform apply -auto-approve
